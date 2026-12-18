@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Simulateur IS et dividendes de SAS</title>
+<style>
+  :root {
+    font-family: Inter, system-ui, sans-serif;
+    color: #0f172a;
+    /* Fond et contour des cadres ; la barre et sa légende reprennent le contour. */
+    --net-fond: #ecfdf5;   --net-bord: #a7f3d0;
+    --is-fond: #fef2f2;    --is-bord: #fecaca;
+    --ir-fond: #fffbeb;    --ir-bord: #fde68a;
+    --res-fond: #eff6ff;   --res-bord: #bfdbfe;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0 16px 32px;
+    background: linear-gradient(160deg, #eef2ff 0%, #f8fafc 45%, #ecfeff 100%);
+    min-height: 100vh;
+  }
+  main { max-width: 680px; margin: 0 auto; }
+
+  header {
+    background: linear-gradient(120deg, #4f46e5, #0369a1);
+    color: #fff; border-radius: 0 0 20px 20px;
+    padding: 28px 20px 24px; text-align: center;
+    margin: 0 -16px 24px;
+    box-shadow: 0 8px 24px rgba(79, 70, 229, .25);
+  }
+  header h1 { font-size: 1.5rem; margin: 0 0 6px; letter-spacing: -.02em; }
+  header p { margin: 0; font-size: .92rem; }
+
+  .card {
+    background: rgba(255,255,255,.9); backdrop-filter: blur(4px);
+    border: 1px solid #e2e8f0; border-radius: 16px;
+    padding: 22px; margin-bottom: 18px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, .06);
+  }
+  .card h2 {
+    font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
+    color: #4f46e5; margin: 0 0 16px;
+  }
+
+  label { display: block; font-weight: 600; font-size: .85rem; margin: 14px 0 6px; }
+  .field:first-child label { margin-top: 0; }
+  input[type=number], select {
+    width: 100%; padding: 11px 12px; border: 1.5px solid #dbe2ea; border-radius: 10px;
+    font-size: 1rem; background: #fff; transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, select:focus {
+    outline: none; border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, .15);
+  }
+  .row { display: flex; gap: 14px; }
+  .row > div { flex: 1; min-width: 0; }
+  .row .field:first-child label { margin-top: 14px; }
+  @media (max-width: 560px) { .row { display: block; } }
+  .hint { font-size: .75rem; color: #64748b; margin: 8px 0 0; line-height: 1.5; }
+
+  input#benefice { font-size: 1.3rem; font-weight: 700; padding: 14px; }
+  .montant-wrap { display: flex; align-items: center; gap: 12px; }
+  .montant-wrap input { flex: 1; min-width: 0; }
+  .montant-wrap span { flex: none; color: #475569; font-size: .85rem; font-weight: 600; }
+
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .stat {
+    border-radius: 12px; padding: 14px;
+    background: #f8fafc; border: 1px solid #e2e8f0;
+  }
+  .stat .val { font-size: 1.3rem; font-weight: 800; letter-spacing: -.01em; }
+  .stat .lbl { font-size: .72rem; color: #475569; margin-top: 3px; line-height: 1.35; }
+  .stat.green { background: var(--net-fond); border-color: var(--net-bord); }
+  .stat.green .val { color: #059669; }
+  .stat.blue { background: var(--res-fond); border-color: var(--res-bord); }
+  .stat.blue .val { color: #1d4ed8; }
+  .stat.red { background: var(--is-fond); border-color: var(--is-bord); }
+  .stat.red .val { color: #dc2626; }
+  .stat.amber { background: var(--ir-fond); border-color: var(--ir-bord); }
+  .stat.amber .val { color: #b45309; }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+
+  .bar-wrap { margin-top: 18px; }
+  .bar-titre { font-size: .75rem; color: #475569; margin: 0 0 6px; }
+  .bar {
+    display: flex; gap: 2px; height: 20px; border-radius: 10px; overflow: hidden; font-size: 0;
+    border: 1px solid #94a3b8;
+  }
+  .bar [style="width:0%"] { display: none; }
+  .net { background: var(--net-bord); }
+  .is { background: var(--is-bord); }
+  .ir { background: var(--ir-bord); }
+  .res { background: var(--res-bord); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
+  .legend span { font-size: .72rem; color: #475569; display: flex; align-items: center; gap: 5px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+  .yearly { margin-top: 16px; padding-top: 14px; border-top: 1px dashed #e2e8f0; font-size: .85rem; color: #334155; }
+  .yearly div { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; }
+  .yearly b { white-space: nowrap; }
+  .yearly .total {
+    align-items: center; margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+    background: var(--net-fond); border: 1px solid var(--net-bord);
+    color: #0f172a; font-weight: 600;
+  }
+  .yearly .total b { font-size: 1.05rem; font-weight: 800; color: #047857; }
+  .bascule {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin: 16px 0 0; font-size: .95rem; cursor: pointer;
+  }
+  .bascule input {
+    appearance: none; flex: none; position: relative; margin: 0; cursor: pointer;
+    width: 52px; height: 30px; border-radius: 15px; background: #64748b; transition: background .15s;
+  }
+  .bascule input::before {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+    border-radius: 50%; background: #fff; transition: transform .15s;
+  }
+  .bascule input:checked { background: #4f46e5; }
+  .bascule input:checked::before { transform: translateX(22px); }
+  .bascule input:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+  /* En contraste élevé forcé, le navigateur efface les fonds : on rend la case d'origine. */
+  @media (forced-colors: active) {
+    .bascule input { appearance: auto; width: 24px; height: 24px; }
+    .bascule input::before { content: none; }
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; margin-top: 16px; }
+  caption { text-align: left; font-weight: 600; font-size: .85rem; margin-bottom: 8px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { font-size: .72rem; color: #475569; font-weight: 600; }
+  td small { display: block; font-size: .68rem; color: #64748b; }
+  td.mieux { color: #047857; font-weight: 700; }
+  tr.choisie { background: #eef2ff; }
+  tr.choisie td:first-child { font-weight: 700; }
+  .tableau { overflow-x: auto; }
+
+  .note {
+    font-size: .72rem; color: #64748b; margin: 14px 0 0; line-height: 1.55;
+    padding: 10px 12px; background: #f8fafc; border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏢 Simulateur IS et dividendes de SAS</h1>
+  <p>Du bénéfice de la société à ce qui arrive vraiment sur votre compte</p>
+</header>
+<main>
+  <div class="card">
+    <h2>Votre société</h2>
+    <div class="field">
+      <label for="benefice">Bénéfice imposable de l'exercice</label>
+      <div class="montant-wrap"><input type="number" id="benefice" value="8000" min="0" step="500" aria-describedby="unite-benefice" /><span id="unite-benefice">€ / an</span></div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="distribution">Part du bénéfice distribuée</label>
+        <select id="distribution">
+          <option value="100">100 %</option>
+          <option value="90">90 %</option>
+          <option value="75">75 %</option>
+          <option value="50" selected>50 %</option>
+          <option value="25">25 %</option>
+          <option value="0">0 % (tout en réserve)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="associes">Nombre d'associés</label>
+        <input type="number" id="associes" value="1" min="1" step="1" />
+      </div>
+    </div>
+    <label class="bascule" for="reduit">
+      Taux réduit de 15 % (PME)
+      <input type="checkbox" role="switch" id="reduit" checked />
+    </label>
+    <p class="hint">
+      <b>Taux réduit</b> : chiffre d'affaires HT inférieur à 10 M€, capital entièrement libéré
+      et détenu à 75 % au moins par des personnes physiques.
+      <b>Associés</b> : les dividendes sont partagés à parts égales.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Impôt sur les sociétés</h2>
+    <div class="result-grid" id="is-resultats"></div>
+    <div class="yearly" id="is-detail"></div>
+  </div>
+
+  <div class="card">
+    <h2>Impôt sur le revenu des dividendes</h2>
+    <div class="field">
+      <label for="tmi">Votre tranche marginale d'imposition</label>
+      <select id="tmi">
+        <option value="0">0 % (non imposable)</option>
+        <option value="11">11 %</option>
+        <option value="30" selected>30 %</option>
+        <option value="41">41 %</option>
+        <option value="45">45 %</option>
+      </select>
+    </div>
+    <div class="result-grid" id="ir-resultats" style="margin-top:16px"></div>
+    <p class="sr-only" id="annonce" role="status"></p>
+    <div class="yearly" id="ir-detail"></div>
+
+    <div class="tableau">
+      <table>
+        <caption id="tableau-titre"></caption>
+        <thead>
+          <tr><th scope="col">Tranche</th><th scope="col">Flat tax</th><th scope="col">Barème</th><th scope="col">Net perçu</th></tr>
+        </thead>
+        <tbody id="tableau"></tbody>
+      </table>
+    </div>
+
+    <div class="bar-wrap">
+      <p class="bar-titre" id="bar-titre"></p>
+      <div class="bar" id="bar"></div>
+      <div class="legend">
+        <span><i class="dot net"></i>Net perçu</span>
+        <span><i class="dot ir"></i>Impôt et prélèvements sociaux</span>
+        <span><i class="dot is"></i>Impôt sur les sociétés</span>
+        <span><i class="dot res"></i>Mis en réserve</span>
+      </div>
+    </div>
+    <p class="note">
+      <b>Flat tax</b> (prélèvement forfaitaire unique) : 12,8 % d'impôt sur le revenu et 18,6 % de prélèvements sociaux
+      depuis 2026, soit 31,4 % du dividende brut, quelle que soit la tranche.
+      <b>Barème</b> (option, case 2OP) : 40 % d'abattement, puis votre taux marginal sur les 60 % restants ;
+      les prélèvements sociaux de 18,6 % restent dus, et 6,8 points de CSG sont déductibles du revenu de l'année suivante,
+      économie comptée ici. L'option vaut pour tous les revenus du capital du foyer de l'année.
+      Le calcul suppose que les dividendes ne vous font pas changer de tranche.
+    </p>
+  </div>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  /** Formate un taux en %, avec une décimale au plus. */
+  const fmtTaux = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+
+  /** Formate un montant en euros entiers ; l'arrondi ne concerne que l'affichage. */
+  const fmt = (n) =>
+    Math.round(n).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+
+  // --- DÉBUT DES CALCULS : bloc sans accès à la page, chargé tel quel par les tests ---
+
+  // Impôt sur les sociétés 2026 (art. 219 du CGI). Le plafond vaut pour un exercice de 12 mois.
+  const IS = { reduit: 0.15, plafond: 42500, normal: 0.25 };
+
+  // Dividendes perçus en 2026, en fractions du dividende brut. À revoir à chaque LFSS / loi de finances.
+  const PFU_IR = 0.128; // part impôt sur le revenu de la flat tax
+  const PRELEVEMENTS_SOCIAUX = 0.186; // CSG 10,6 % + CRDS 0,5 % + prélèvement de solidarité 7,5 %
+  const ABATTEMENT_DIVIDENDES = 0.4; // option pour le barème uniquement
+  const CSG_DEDUCTIBLE = 0.068; // option pour le barème uniquement, déduite l'année suivante
+  const TRANCHES = [0, 0.11, 0.3, 0.41, 0.45];
+
+  /**
+   * Calcule l'IS et les dividendes, sans arrondi. distribution est une fraction (1 pour 100 %).
+   * Un bénéfice négatif ne donne ni impôt ni dividende.
+   */
+  function calculerSociete({ benefice, tauxReduit = true, distribution = 1, associes = 1 }) {
+    const base = Math.max(0, benefice);
+    const partReduite = tauxReduit ? Math.min(base, IS.plafond) : 0;
+    const partNormale = base - partReduite;
+    const impot = partReduite * IS.reduit + partNormale * IS.normal;
+    const apresIS = base - impot;
+    const dividendes = apresIS * distribution;
+    return {
+      benefice: base, partReduite, partNormale, impot, apresIS,
+      dividendes, reserve: apresIS - dividendes,
+      parAssocie: dividendes / Math.max(1, associes),
+    };
+  }
+
+  /** Impôts dus sur un dividende brut, avec la flat tax et avec l'option pour le barème. */
+  function imposerDividende(dividende, tmi) {
+    const ps = dividende * PRELEVEMENTS_SOCIAUX;
+    const pfu = { ir: dividende * PFU_IR, ps, economieCSG: 0 };
+    const bareme = {
+      ir: dividende * (1 - ABATTEMENT_DIVIDENDES) * tmi,
+      ps,
+      // La CSG déductible baisse le revenu imposable de l'année suivante, au même taux marginal.
+      economieCSG: dividende * CSG_DEDUCTIBLE * tmi,
+    };
+    for (const o of [pfu, bareme]) {
+      o.total = o.ir + o.ps - o.economieCSG;
+      o.net = dividende - o.total;
+    }
+    return { pfu, bareme, meilleur: bareme.total < pfu.total ? 'bareme' : 'pfu' };
+  }
+
+  // --- FIN DES CALCULS ---
+
+  /** Lit un champ numérique ; un champ vide ou un nombre négatif vaut 0. */
+  const lire = (id) => Math.max(0, parseFloat($(id).value) || 0);
+
+  const NOMS = { pfu: 'flat tax', bareme: 'barème' };
+  const AVEC = { pfu: 'avec la flat tax', bareme: 'avec le barème' };
+  let annonceTimer;
+
+  /** Annonce le net aux lecteurs d'écran, après une pause pour ne pas parler à chaque touche. */
+  function annoncer(texte) {
+    clearTimeout(annonceTimer);
+    annonceTimer = setTimeout(() => { $('annonce').textContent = texte; }, 800);
+  }
+
+  /** Recalcule tout et réécrit les zones de résultats. */
+  function compute() {
+    const associes = Math.max(1, Math.floor(lire('associes')) || 1);
+    const s = calculerSociete({
+      benefice: lire('benefice'),
+      tauxReduit: $('reduit').checked,
+      distribution: lire('distribution') / 100,
+      associes,
+    });
+    const tmi = lire('tmi') / 100;
+    const div = s.parAssocie;
+    const choix = imposerDividende(div, tmi);
+    const opt = choix[choix.meilleur];
+    const plusieurs = associes > 1;
+    const parAssocie = plusieurs ? ' par associé' : '';
+
+    // --- Impôt sur les sociétés ---
+    const tauxIS = s.benefice > 0 ? (s.impot / s.benefice) * 100 : 0;
+    $('is-resultats').innerHTML = `
+      <div class="stat red">
+        <div class="val">${fmt(s.impot)} €</div>
+        <div class="lbl">Impôt sur les sociétés (${fmtTaux(tauxIS)} % du bénéfice)</div>
+      </div>
+      <div class="stat green">
+        <div class="val">${fmt(s.dividendes)} €</div>
+        <div class="lbl">Dividendes à partager${plusieurs ? ` (${fmt(div)} € par associé)` : ''}</div>
+      </div>`;
+
+    const lignesIS = s.partReduite > 0
+      ? `<div><span>15 % sur ${fmt(s.partReduite)} €</span><b>${fmt(s.partReduite * IS.reduit)} €</b></div>
+         ${s.partNormale > 0 ? `<div><span>25 % sur ${fmt(s.partNormale)} €</span><b>${fmt(s.partNormale * IS.normal)} €</b></div>` : ''}`
+      : `<div><span>25 % sur ${fmt(s.partNormale)} €</span><b>${fmt(s.impot)} €</b></div>`;
+    $('is-detail').innerHTML = `
+      ${lignesIS}
+      <div><span>Bénéfice après impôt</span><b>${fmt(s.apresIS)} €</b></div>
+      ${s.reserve > 0 ? `<div><span>Mis en réserve dans la société</span><b>${fmt(s.reserve)} €</b></div>` : ''}
+      <div class="total"><span>Dividendes distribués</span><b>${fmt(s.dividendes)} €</b></div>`;
+
+    // --- Impôt sur le revenu, dans la tranche choisie ---
+    const tauxGlobal = div > 0 ? (opt.total / div) * 100 : 0;
+    $('ir-resultats').innerHTML = `
+      <div class="stat amber">
+        <div class="val">${fmt(opt.total)} €</div>
+        <div class="lbl">Impôt et prélèvements sociaux${parAssocie}, ${AVEC[choix.meilleur]} (${fmtTaux(tauxGlobal)} %)</div>
+      </div>
+      <div class="stat green">
+        <div class="val">${fmt(opt.net)} €</div>
+        <div class="lbl">Dividende net perçu${parAssocie} par an, soit ${fmt(opt.net / 12)} € par mois</div>
+      </div>`;
+
+    const lignesIR = choix.meilleur === 'pfu'
+      ? `<div><span>Impôt sur le revenu (12,8 %, sans abattement)</span><b>${fmt(opt.ir)} €</b></div>`
+      : `<div><span>Abattement de 40 %</span><b>−${fmt(div * ABATTEMENT_DIVIDENDES)} €</b></div>
+         <div><span>Montant imposable au barème</span><b>${fmt(div * (1 - ABATTEMENT_DIVIDENDES))} €</b></div>
+         <div><span>Impôt sur le revenu (${fmtTaux(tmi * 100)} % du montant imposable)</span><b>${fmt(opt.ir)} €</b></div>
+         ${opt.economieCSG > 0 ? `<div><span>Économie l'année suivante (CSG déductible)</span><b>−${fmt(opt.economieCSG)} €</b></div>` : ''}`;
+    const ecart = Math.abs(choix.pfu.total - choix.bareme.total);
+    $('ir-detail').innerHTML = `
+      <div><span>Dividende brut${parAssocie}</span><b>${fmt(div)} €</b></div>
+      ${lignesIR}
+      <div><span>Prélèvements sociaux (18,6 %)</span><b>${fmt(opt.ps)} €</b></div>
+      <div><span>Gain par rapport ${choix.meilleur === 'pfu' ? 'au barème' : 'à la flat tax'}</span><b>${fmt(ecart)} €</b></div>
+      <div class="total"><span>Dividende net perçu${parAssocie}</span><b>${fmt(opt.net)} €</b></div>`;
+
+    // --- Tableau de toutes les tranches ---
+    $('tableau-titre').textContent = `Impôts sur ${fmt(div)} € de dividende${parAssocie}, selon la tranche`;
+    $('tableau').innerHTML = TRANCHES.map((t) => {
+      const r = imposerDividende(div, t);
+      const cellule = (k) => `<td class="${r.meilleur === k ? 'mieux' : ''}">${fmt(r[k].total)} €` +
+        `<small>${fmtTaux(div > 0 ? (r[k].total / div) * 100 : 0)} %</small></td>`;
+      return `<tr class="${t === tmi ? 'choisie' : ''}">
+        <td>${fmtTaux(t * 100)} %</td>${cellule('pfu')}${cellule('bareme')}
+        <td>${fmt(r[r.meilleur].net)} €<small>${NOMS[r.meilleur]}</small></td></tr>`;
+    }).join('');
+
+    // --- Barre : ce que devient la part d'un associé dans le bénéfice ---
+    const part = s.benefice / associes;
+    const pct = (x) => (part > 0 ? (x / part) * 100 : 0);
+    const resteGlobal = part > 0 ? pct(opt.net) : 0;
+    $('bar-titre').textContent = part > 0
+      ? `Sur 100 € de bénéfice, il reste ${fmtTaux(resteGlobal)} € net${plusieurs ? ' à chaque associé, pour sa part' : ''}${s.reserve > 0 ? ', hors réserve' : ''}`
+      : '';
+    $('bar').innerHTML = `
+      <div class="net" style="width:${pct(opt.net)}%"></div>
+      <div class="ir" style="width:${pct(opt.total)}%"></div>
+      <div class="is" style="width:${pct(s.impot / associes)}%"></div>
+      <div class="res" style="width:${pct(s.reserve / associes)}%"></div>`;
+
+    annoncer(`Impôt sur les sociétés : ${fmt(s.impot)} euros. Dividende net perçu${parAssocie} : ${fmt(opt.net)} euros par an.`);
+  }
+
+  ['benefice', 'distribution', 'associes', 'reduit', 'tmi'].forEach((id) => {
+    $(id).addEventListener('input', compute);
+  });
+  compute();
+</script>
+</body>
+</html>
