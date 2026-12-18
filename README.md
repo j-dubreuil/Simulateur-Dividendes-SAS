@@ -1,10 +1,14 @@
 # Simulateur IS et dividendes de SAS
 
+**[Ouvrir le simulateur en ligne](https://j-dubreuil.github.io/Simulateur-Dividendes-SAS/)**
+
 Entrez le bénéfice imposable de votre SAS ou SASU : le simulateur calcule l'impôt sur les sociétés, les dividendes qu'il reste à partager, puis l'impôt et les prélèvements sociaux dus sur chaque dividende selon votre tranche d'imposition, avec la flat tax ou avec l'option pour le barème.
 
 L'application tient dans un seul fichier, `index.html`, en HTML, CSS et JavaScript natifs. Elle n'a aucune dépendance, et le calcul se fait entièrement dans le navigateur.
 
 ## Utilisation
+
+Le plus simple est d'utiliser la [version en ligne](https://j-dubreuil.github.io/Simulateur-Dividendes-SAS/). Pour une copie locale :
 
 ```bash
 git clone https://github.com/j-dubreuil/Simulateur-Dividendes-SAS.git
